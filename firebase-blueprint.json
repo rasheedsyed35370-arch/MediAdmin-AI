@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated staff profile with role-based access control metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": {
+          "type": "string",
+          "enum": ["Administrator", "Receptionist", "Doctor", "Billing Staff", "Insurance Staff"],
+          "maxLength": 40
+        },
+        "department": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Active", "Suspended"], "maxLength": 20 },
+        "avatarUrl": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "displayName", "email", "role", "department", "status", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted lookup document denoting verified administrator privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "grantedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Role metadata and permission capabilities for hospital staff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 300 },
+        "permissionsSummary": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "name", "description"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Hospital clinical or administrative department.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "head": { "type": "string", "maxLength": 120 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "extension": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"], "maxLength": 20 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "head", "floor"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Hospital physician schedule and administrative profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "maxLength": 80 },
+        "specialty": { "type": "string", "maxLength": 100 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "experienceYears": { "type": "number" },
+        "phone": { "type": "string", "maxLength": 40 },
+        "consultationFee": { "type": "number" },
+        "room": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "availableDays": { "type": "array" },
+        "workingHoursStart": { "type": "string", "maxLength": 10 },
+        "workingHoursEnd": { "type": "string", "maxLength": 10 },
+        "appointmentDuration": { "type": "number" },
+        "availability": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" },
+        "avatarUrl": { "type": "string", "maxLength": 40000 },
+        "status": { "type": "string", "enum": ["Available", "In Clinic", "On Leave", "Inactive"], "maxLength": 30 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "department", "specialty", "status"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Synthetic patient administrative record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "gender": { "type": "string", "enum": ["Female", "Male", "Non-Binary", "Prefer Not to Say"], "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "address": { "type": "string", "maxLength": 240 },
+        "emergencyContact": { "type": "string", "maxLength": 160 },
+        "registrationDate": { "type": "string", "maxLength": 30 },
+        "registrationStatus": { "type": "string", "enum": ["Active", "Pending Review", "Incomplete", "Inactive"], "maxLength": 30 },
+        "insuranceSummary": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "fullName", "dateOfBirth", "gender", "phone", "email", "address", "emergencyContact", "registrationDate", "registrationStatus", "createdBy", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled patient appointment with conflict metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "maxLength": 80 },
+        "doctorId": { "type": "string", "maxLength": 64 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 20 },
+        "type": { "type": "string", "enum": ["Consultation", "Follow-Up", "Procedure", "Screening", "Telehealth"], "maxLength": 30 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Pending", "Scheduled", "Confirmed", "Completed", "Cancelled", "Rescheduled", "Rejected"], "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "patientId", "patientName", "department", "doctorName", "date", "time", "type", "reason", "status", "createdBy", "updatedAt"]
+    },
+    "InsuranceRecord": {
+      "title": "InsuranceRecord",
+      "description": "Patient insurance policy and verification workflow status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "provider": { "type": "string", "maxLength": 120 },
+        "policyNumber": { "type": "string", "maxLength": 80 },
+        "planType": { "type": "string", "maxLength": 60 },
+        "validFrom": { "type": "string", "maxLength": 20 },
+        "validUntil": { "type": "string", "maxLength": 20 },
+        "coverageLimit": { "type": "number" },
+        "copay": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Under Review", "Verified", "Rejected"], "maxLength": 30 },
+        "pendingDocs": { "type": "string", "maxLength": 200 },
+        "reviewerNotes": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "patientId", "patientName", "provider", "policyNumber", "validFrom", "validUntil", "status", "updatedBy", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Patient billing invoice and balance tracking record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "serviceName": { "type": "string", "maxLength": 200 },
+        "department": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "insuranceCovered": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balance": { "type": "number" },
+        "issuedDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Paid", "Unpaid", "Partially Paid", "Pending"], "maxLength": 30 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "invoiceNumber", "patientId", "patientName", "serviceName", "amount", "paidAmount", "balance", "issuedDate", "dueDate", "status", "updatedBy", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Simulated payment transaction linked to a bill.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billId": { "type": "string", "maxLength": 64 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["Card (Simulated)", "Bank Transfer (Simulated)", "Insurance Claim", "Cash Desk"], "maxLength": 40 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "paidAt": { "type": "string", "maxLength": 64 },
+        "recordedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "billId", "patientId", "patientName", "amount", "method", "reference", "paidAt", "recordedBy"]
+    },
+    "AdminDocument": {
+      "title": "AdminDocument",
+      "description": "Administrative document metadata and AI extraction summary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "enum": ["Insurance", "Registration", "Billing", "Consent", "Identity", "Other"], "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "sizeBytes": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending Review", "Verified", "Needs Correction", "Rejected"], "maxLength": 30 },
+        "aiSummary": { "type": "string", "maxLength": 600 },
+        "aiExtractedFields": { "type": "string", "maxLength": 1000 },
+        "aiConfidence": { "type": "number" },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "reviewedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fileName", "category", "mimeType", "sizeBytes", "status", "uploadedBy", "uploadedAt"]
+    },
+    "Workflow": {
+      "title": "Workflow",
+      "description": "Configurable administrative automation workflow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "trigger": { "type": "string", "maxLength": 120 },
+        "enabled": { "type": "boolean" },
+        "lastStatus": { "type": "string", "enum": ["Idle", "Succeeded", "Failed", "Paused"], "maxLength": 20 },
+        "lastRunAt": { "type": "string", "maxLength": 64 },
+        "successCount": { "type": "number" },
+        "failureCount": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "name", "trigger", "enabled", "lastStatus", "successCount", "failureCount", "updatedBy"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Administrative alert or task reminder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["Appointment", "Insurance", "Billing", "Document", "Workflow", "Approval", "System"], "maxLength": 30 },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 360 },
+        "severity": { "type": "string", "enum": ["Info", "Warning", "Critical"], "maxLength": 20 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "targetModule": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "type", "title", "message", "severity", "read", "createdAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Human-in-the-loop review request for sensitive or uncertain operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedAction": { "type": "string", "maxLength": 140 },
+        "module": { "type": "string", "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 64 },
+        "submittedBy": { "type": "string", "maxLength": 120 },
+        "submittedByRole": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "aiExplanation": { "type": "string", "maxLength": 600 },
+        "payloadSummary": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected", "Needs Correction"], "maxLength": 30 },
+        "decidedBy": { "type": "string", "maxLength": 120 },
+        "decidedAt": { "type": "string", "maxLength": 64 },
+        "decisionNote": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "requestedAction", "module", "submittedBy", "date", "reason", "aiExplanation", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable chronological record of administrative and AI actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 100 },
+        "module": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 400 },
+        "source": { "type": "string", "enum": ["Staff UI", "AI Agent", "Workflow", "System"], "maxLength": 20 },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "actorUid", "actorName", "actorRole", "action", "module", "details", "source", "timestamp"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "Saved conversation thread for the MediAdmin Assistant.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 200 },
+        "messageCount": { "type": "number" },
+        "toolsUsed": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "userName", "userRole", "summary", "messageCount", "updatedAt"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Facility settings and demo-seed sentinel documents.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityName": { "type": "string", "maxLength": 140 },
+        "approvalBillThreshold": { "type": "number" },
+        "requireApprovalForConflicts": { "type": "boolean" },
+        "requireApprovalForCancellations": { "type": "boolean" },
+        "requireApprovalForDocVerify": { "type": "boolean" },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "Staff user profile and RBAC role." },
+    "/admins/{userId}": { "schema": { "$ref": "AdminMarker" }, "description": "Verified administrator lookup marker." },
+    "/roles/{roleId}": { "schema": { "$ref": "RoleDefinition" }, "description": "System role definitions." },
+    "/departments/{deptId}": { "schema": { "$ref": "Department" }, "description": "Hospital departments." },
+    "/doctors/{doctorId}": { "schema": { "$ref": "Doctor" }, "description": "Physician directory." },
+    "/patients/{patientId}": { "schema": { "$ref": "Patient" }, "description": "Synthetic patient administrative records." },
+    "/appointments/{appointmentId}": { "schema": { "$ref": "Appointment" }, "description": "Scheduled patient appointments." },
+    "/insuranceRecords/{recordId}": { "schema": { "$ref": "InsuranceRecord" }, "description": "Patient insurance policies." },
+    "/bills/{billId}": { "schema": { "$ref": "Bill" }, "description": "Billing invoices and balances." },
+    "/payments/{paymentId}": { "schema": { "$ref": "Payment" }, "description": "Simulated payment records." },
+    "/documents/{documentId}": { "schema": { "$ref": "AdminDocument" }, "description": "Document metadata and AI extractions." },
+    "/workflows/{workflowId}": { "schema": { "$ref": "Workflow" }, "description": "Administrative automation workflows." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "NotificationItem" }, "description": "Operational notifications." },
+    "/approvalRequests/{requestId}": { "schema": { "$ref": "ApprovalRequest" }, "description": "Human-in-the-loop approval requests." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "AuditLog" }, "description": "Immutable audit trail entries." },
+    "/aiConversations/{conversationId}": { "schema": { "$ref": "AIConversation" }, "description": "MediAdmin Assistant conversation summaries." },
+    "/settings/{settingId}": { "schema": { "$ref": "SystemSetting" }, "description": "Facility settings and seeding sentinel." }
+  }
+}

@@ -1,0 +1,655 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'rasheedsyed35370@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasUserDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : '';
+    }
+
+    function isActiveStaff() {
+      return isAdmin() || (
+        hasUserDoc() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'Active' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+          'Administrator', 'Receptionist', 'Doctor', 'Billing Staff', 'Insurance Staff'
+        ]
+      );
+    }
+
+    function hasRole(allowedRoles) {
+      return isAdmin() || (isActiveStaff() && userRole() in allowedRoles);
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || isStr(data[field], maxLen);
+    }
+
+    function isOptNum(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['uid', 'displayName', 'email', 'role', 'department', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'department', 'status', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isStr(d.displayName, 120) && d.displayName.size() >= 1
+        && isStr(d.email, 180) && d.email.size() >= 3
+        && d.role in ['Administrator', 'Receptionist', 'Doctor', 'Billing Staff', 'Insurance Staff']
+        && isStr(d.department, 80)
+        && d.status in ['Active', 'Suspended']
+        && isOptStr(d, 'avatarUrl', 400)
+        && isStr(d.createdAt, 64)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidAdminMarker(d) {
+      return d.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && isValidId(d.uid)
+        && isStr(d.email, 180)
+        && isStr(d.grantedAt, 64);
+    }
+
+    function isValidRole(d) {
+      return d.keys().hasAll(['id', 'name', 'description'])
+        && d.keys().hasOnly(['id', 'name', 'description', 'permissionsSummary'])
+        && isValidId(d.id)
+        && isStr(d.name, 60)
+        && isStr(d.description, 300)
+        && isOptStr(d, 'permissionsSummary', 300);
+    }
+
+    function isValidDepartment(d) {
+      return d.keys().hasAll(['id', 'name', 'head', 'floor'])
+        && d.keys().hasOnly(['id', 'name', 'description', 'head', 'floor', 'extension', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isStr(d.name, 80) && d.name.size() >= 2
+        && isOptStr(d, 'description', 300)
+        && isStr(d.head, 120)
+        && isStr(d.floor, 40)
+        && isOptStr(d, 'extension', 30)
+        && (!('status' in d) || d.status in ['Active', 'Inactive'])
+        && isOptStr(d, 'createdAt', 64)
+        && isOptStr(d, 'updatedAt', 64);
+    }
+
+    function isValidDoctor(d) {
+      return d.keys().hasAll(['id', 'name', 'department', 'specialty', 'status'])
+        && d.keys().hasOnly([
+          'id', 'name', 'departmentId', 'department', 'specialty',
+          'qualification', 'experienceYears', 'phone', 'consultationFee',
+          'room', 'email', 'availableDays', 'workingHoursStart', 'workingHoursEnd',
+          'appointmentDuration', 'availability', 'isActive', 'avatarUrl', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && isStr(d.name, 120) && d.name.size() >= 2
+        && isOptStr(d, 'departmentId', 64)
+        && isStr(d.department, 80)
+        && isStr(d.specialty, 100)
+        && isOptStr(d, 'qualification', 120)
+        && isOptNum(d, 'experienceYears', 0, 80)
+        && isOptStr(d, 'phone', 40)
+        && isOptNum(d, 'consultationFee', 0, 100000)
+        && isOptStr(d, 'room', 40)
+        && isOptStr(d, 'email', 180)
+        && (
+          !('availableDays' in d) || (
+            d.availableDays is list
+            && d.availableDays.size() <= 7
+            && d.availableDays.hasOnly(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+          )
+        )
+        && isOptStr(d, 'workingHoursStart', 10)
+        && isOptStr(d, 'workingHoursEnd', 10)
+        && isOptNum(d, 'appointmentDuration', 10, 120)
+        && isOptStr(d, 'availability', 120)
+        && (!('isActive' in d) || d.isActive is bool)
+        && isOptStr(d, 'avatarUrl', 40000)
+        && d.status in ['Available', 'In Clinic', 'On Leave', 'Inactive']
+        && isOptStr(d, 'createdAt', 64)
+        && isOptStr(d, 'updatedAt', 64);
+    }
+
+    function isValidPatient(d) {
+      return d.keys().hasAll([
+          'id', 'fullName', 'dateOfBirth', 'gender', 'phone', 'email',
+          'address', 'emergencyContact', 'registrationDate', 'registrationStatus', 'createdBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'id', 'fullName', 'dateOfBirth', 'gender', 'phone', 'email',
+          'address', 'emergencyContact', 'registrationDate', 'registrationStatus',
+          'insuranceSummary', 'createdBy', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && isStr(d.fullName, 120) && d.fullName.size() >= 2
+        && isStr(d.dateOfBirth, 20)
+        && d.gender in ['Female', 'Male', 'Non-Binary', 'Prefer Not to Say']
+        && isStr(d.phone, 40)
+        && isStr(d.email, 180)
+        && isStr(d.address, 240)
+        && isStr(d.emergencyContact, 160)
+        && isStr(d.registrationDate, 30)
+        && d.registrationStatus in ['Active', 'Pending Review', 'Incomplete', 'Inactive']
+        && isOptStr(d, 'insuranceSummary', 120)
+        && isStr(d.createdBy, 128)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidAppointment(d) {
+      return d.keys().hasAll([
+          'id', 'patientId', 'patientName', 'department', 'doctorName',
+          'date', 'time', 'type', 'reason', 'status', 'createdBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'id', 'patientId', 'patientName', 'departmentId', 'department', 'doctorId', 'doctorName',
+          'date', 'time', 'type', 'reason', 'status', 'notes', 'createdBy', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && isStr(d.patientId, 64)
+        && isStr(d.patientName, 120)
+        && isOptStr(d, 'departmentId', 64)
+        && isStr(d.department, 80)
+        && isOptStr(d, 'doctorId', 64)
+        && isStr(d.doctorName, 120)
+        && isStr(d.date, 20)
+        && isStr(d.time, 20)
+        && d.type in ['Consultation', 'Follow-Up', 'Procedure', 'Screening', 'Telehealth']
+        && isStr(d.reason, 240)
+        && d.status in ['Pending', 'Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'Rejected']
+        && isOptStr(d, 'notes', 400)
+        && isStr(d.createdBy, 128)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidInsurance(d) {
+      return d.keys().hasAll([
+          'id', 'patientId', 'patientName', 'provider', 'policyNumber',
+          'validFrom', 'validUntil', 'status', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'id', 'patientId', 'patientName', 'provider', 'policyNumber', 'planType',
+          'validFrom', 'validUntil', 'coverageLimit', 'copay', 'status',
+          'pendingDocs', 'reviewerNotes', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && isStr(d.patientId, 64)
+        && isStr(d.patientName, 120)
+        && isStr(d.provider, 120)
+        && isStr(d.policyNumber, 80)
+        && isOptStr(d, 'planType', 60)
+        && isStr(d.validFrom, 20)
+        && isStr(d.validUntil, 20)
+        && isOptNum(d, 'coverageLimit', 0, 100000000)
+        && isOptNum(d, 'copay', 0, 100000)
+        && d.status in ['Pending', 'Under Review', 'Verified', 'Rejected']
+        && isOptStr(d, 'pendingDocs', 200)
+        && isOptStr(d, 'reviewerNotes', 400)
+        && isStr(d.updatedBy, 128)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidBill(d) {
+      return d.keys().hasAll([
+          'id', 'invoiceNumber', 'patientId', 'patientName', 'serviceName',
+          'amount', 'paidAmount', 'balance', 'issuedDate', 'dueDate', 'status', 'updatedBy', 'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'id', 'invoiceNumber', 'patientId', 'patientName', 'serviceName', 'department',
+          'amount', 'insuranceCovered', 'paidAmount', 'balance', 'issuedDate', 'dueDate',
+          'status', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(d.id)
+        && isStr(d.invoiceNumber, 40)
+        && isStr(d.patientId, 64)
+        && isStr(d.patientName, 120)
+        && isStr(d.serviceName, 200)
+        && isOptStr(d, 'department', 80)
+        && d.amount is number && d.amount >= 0 && d.amount <= 10000000
+        && isOptNum(d, 'insuranceCovered', 0, 10000000)
+        && d.paidAmount is number && d.paidAmount >= 0 && d.paidAmount <= 10000000
+        && d.balance is number && d.balance >= 0 && d.balance <= 10000000
+        && isStr(d.issuedDate, 20)
+        && isStr(d.dueDate, 20)
+        && d.status in ['Paid', 'Unpaid', 'Partially Paid', 'Pending']
+        && isStr(d.updatedBy, 128)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidPayment(d) {
+      return d.keys().hasAll(['id', 'billId', 'patientId', 'patientName', 'amount', 'method', 'reference', 'paidAt', 'recordedBy'])
+        && d.keys().hasOnly(['id', 'billId', 'invoiceNumber', 'patientId', 'patientName', 'amount', 'method', 'reference', 'paidAt', 'recordedBy'])
+        && isValidId(d.id)
+        && isStr(d.billId, 64)
+        && isOptStr(d, 'invoiceNumber', 40)
+        && isStr(d.patientId, 64)
+        && isStr(d.patientName, 120)
+        && d.amount is number && d.amount > 0 && d.amount <= 10000000
+        && d.method in ['Card (Simulated)', 'Bank Transfer (Simulated)', 'Insurance Claim', 'Cash Desk']
+        && isStr(d.reference, 80)
+        && isStr(d.paidAt, 64)
+        && isStr(d.recordedBy, 128);
+    }
+
+    function isValidDocument(d) {
+      return d.keys().hasAll(['id', 'fileName', 'category', 'mimeType', 'sizeBytes', 'status', 'uploadedBy', 'uploadedAt'])
+        && d.keys().hasOnly([
+          'id', 'fileName', 'category', 'patientId', 'patientName', 'mimeType', 'sizeBytes',
+          'status', 'aiSummary', 'aiExtractedFields', 'aiConfidence', 'uploadedBy', 'uploadedAt', 'reviewedBy'
+        ])
+        && isValidId(d.id)
+        && isStr(d.fileName, 180)
+        && d.category in ['Insurance', 'Registration', 'Billing', 'Consent', 'Identity', 'Other']
+        && isOptStr(d, 'patientId', 64)
+        && isOptStr(d, 'patientName', 120)
+        && isStr(d.mimeType, 100)
+        && d.sizeBytes is number && d.sizeBytes >= 0 && d.sizeBytes <= 50000000
+        && d.status in ['Pending Review', 'Verified', 'Needs Correction', 'Rejected']
+        && isOptStr(d, 'aiSummary', 600)
+        && isOptStr(d, 'aiExtractedFields', 1000)
+        && isOptNum(d, 'aiConfidence', 0, 1)
+        && isStr(d.uploadedBy, 128)
+        && isStr(d.uploadedAt, 64)
+        && isOptStr(d, 'reviewedBy', 128);
+    }
+
+    function isValidWorkflow(d) {
+      return d.keys().hasAll(['id', 'name', 'trigger', 'enabled', 'lastStatus', 'successCount', 'failureCount', 'updatedBy'])
+        && d.keys().hasOnly(['id', 'name', 'description', 'trigger', 'enabled', 'lastStatus', 'lastRunAt', 'successCount', 'failureCount', 'updatedBy'])
+        && isValidId(d.id)
+        && isStr(d.name, 120)
+        && isOptStr(d, 'description', 300)
+        && isStr(d.trigger, 120)
+        && d.enabled is bool
+        && d.lastStatus in ['Idle', 'Succeeded', 'Failed', 'Paused']
+        && isOptStr(d, 'lastRunAt', 64)
+        && d.successCount is number && d.successCount >= 0 && d.successCount <= 1000000
+        && d.failureCount is number && d.failureCount >= 0 && d.failureCount <= 1000000
+        && isStr(d.updatedBy, 128);
+    }
+
+    function isValidNotification(d) {
+      return d.keys().hasAll(['id', 'type', 'title', 'message', 'severity', 'read', 'createdAt'])
+        && d.keys().hasOnly(['id', 'type', 'title', 'message', 'severity', 'read', 'createdAt', 'targetModule'])
+        && isValidId(d.id)
+        && d.type in ['Appointment', 'Insurance', 'Billing', 'Document', 'Workflow', 'Approval', 'System']
+        && isStr(d.title, 140)
+        && isStr(d.message, 360)
+        && d.severity in ['Info', 'Warning', 'Critical']
+        && d.read is bool
+        && isStr(d.createdAt, 64)
+        && isOptStr(d, 'targetModule', 40);
+    }
+
+    function isValidApproval(d) {
+      return d.keys().hasAll(['id', 'requestedAction', 'module', 'submittedBy', 'date', 'reason', 'aiExplanation', 'status'])
+        && d.keys().hasOnly([
+          'id', 'requestedAction', 'module', 'entityId', 'submittedBy', 'submittedByRole',
+          'date', 'reason', 'aiExplanation', 'payloadSummary', 'status',
+          'decidedBy', 'decidedAt', 'decisionNote'
+        ])
+        && isValidId(d.id)
+        && isStr(d.requestedAction, 140)
+        && isStr(d.module, 40)
+        && isOptStr(d, 'entityId', 64)
+        && isStr(d.submittedBy, 120)
+        && isOptStr(d, 'submittedByRole', 40)
+        && isStr(d.date, 64)
+        && isStr(d.reason, 300)
+        && isStr(d.aiExplanation, 600)
+        && isOptStr(d, 'payloadSummary', 600)
+        && d.status in ['Pending', 'Approved', 'Rejected', 'Needs Correction']
+        && isOptStr(d, 'decidedBy', 120)
+        && isOptStr(d, 'decidedAt', 64)
+        && isOptStr(d, 'decisionNote', 300);
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['id', 'actorUid', 'actorName', 'actorRole', 'action', 'module', 'details', 'source', 'timestamp'])
+        && d.keys().hasOnly(['id', 'actorUid', 'actorName', 'actorRole', 'action', 'module', 'targetId', 'details', 'source', 'timestamp'])
+        && isValidId(d.id)
+        && isStr(d.actorUid, 128)
+        && isStr(d.actorName, 120)
+        && isStr(d.actorRole, 40)
+        && isStr(d.action, 100)
+        && isStr(d.module, 40)
+        && isOptStr(d, 'targetId', 80)
+        && isStr(d.details, 400)
+        && d.source in ['Staff UI', 'AI Agent', 'Workflow', 'System']
+        && isStr(d.timestamp, 64);
+    }
+
+    function isValidConversation(d) {
+      return d.keys().hasAll(['id', 'userId', 'userName', 'userRole', 'summary', 'messageCount', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'userId', 'userName', 'userRole', 'summary', 'messageCount', 'toolsUsed', 'updatedAt'])
+        && isValidId(d.id)
+        && isStr(d.userId, 128)
+        && isStr(d.userName, 120)
+        && isStr(d.userRole, 40)
+        && isStr(d.summary, 200)
+        && d.messageCount is number && d.messageCount >= 0 && d.messageCount <= 5000
+        && isOptStr(d, 'toolsUsed', 300)
+        && isStr(d.updatedAt, 64);
+    }
+
+    function isValidSetting(d) {
+      return d.keys().hasAll(['id', 'updatedAt'])
+        && d.keys().hasOnly([
+          'id', 'facilityName', 'approvalBillThreshold', 'requireApprovalForConflicts',
+          'requireApprovalForCancellations', 'requireApprovalForDocVerify', 'seeded', 'updatedAt', 'updatedBy'
+        ])
+        && isValidId(d.id)
+        && isOptStr(d, 'facilityName', 140)
+        && isOptNum(d, 'approvalBillThreshold', 0, 1000000)
+        && (!('requireApprovalForConflicts' in d) || d.requireApprovalForConflicts is bool)
+        && (!('requireApprovalForCancellations' in d) || d.requireApprovalForCancellations is bool)
+        && (!('requireApprovalForDocVerify' in d) || d.requireApprovalForDocVerify is bool)
+        && (!('seeded' in d) || d.seeded is bool)
+        && isStr(d.updatedAt, 64)
+        && isOptStr(d, 'updatedBy', 128);
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /users/{userId} {
+      // PII isolation: only owner or admin can read a profile document
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && (
+          (isAdmin()) ||
+          (request.auth.uid == userId && incoming().role == 'Receptionist' && incoming().status == 'Active')
+        );
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'avatarUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == userId
+        && (isBootstrappedAdmin() || isAdmin());
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(roleId) && isAdmin() && isValidRole(incoming());
+      allow delete: if isValidId(roleId) && isAdmin();
+    }
+
+    match /departments/{deptId} {
+      allow get: if isValidId(deptId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(deptId) && isAdmin() && isValidDepartment(incoming());
+      allow delete: if isValidId(deptId) && isAdmin();
+    }
+
+    match /doctors/{doctorId} {
+      allow get: if isValidId(doctorId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(doctorId) && isAdmin() && isValidDoctor(incoming());
+      allow delete: if isValidId(doctorId) && isAdmin();
+    }
+
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(patientId)
+        && hasRole(['Administrator', 'Receptionist'])
+        && isValidPatient(incoming())
+        && incoming().id == patientId
+        && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(patientId)
+        && isValidPatient(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && (
+          isAdmin() ||
+          (hasRole(['Receptionist']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'dateOfBirth', 'gender', 'phone', 'email', 'address',
+            'emergencyContact', 'registrationStatus', 'insuranceSummary', 'updatedAt'
+          ])) ||
+          (hasRole(['Insurance Staff']) && incoming().diff(existing()).affectedKeys().hasOnly(['insuranceSummary', 'updatedAt']))
+        );
+      allow delete: if isValidId(patientId) && isAdmin();
+    }
+
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(appointmentId)
+        && hasRole(['Administrator', 'Receptionist'])
+        && isValidAppointment(incoming())
+        && incoming().id == appointmentId
+        && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && (
+          isAdmin() ||
+          (existing().status != 'Completed' && hasRole(['Receptionist']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'departmentId', 'department', 'doctorId', 'doctorName', 'date', 'time', 'type', 'reason', 'status', 'notes', 'updatedAt'
+          ])) ||
+          (existing().status != 'Completed' && hasRole(['Doctor']) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(appointmentId) && isAdmin();
+    }
+
+    match /insuranceRecords/{recordId} {
+      allow get: if isValidId(recordId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(recordId)
+        && hasRole(['Administrator', 'Insurance Staff', 'Receptionist'])
+        && isValidInsurance(incoming())
+        && incoming().id == recordId
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(recordId)
+        && isValidInsurance(incoming())
+        && incoming().id == existing().id
+        && (
+          isAdmin() ||
+          (hasRole(['Insurance Staff']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'provider', 'policyNumber', 'planType', 'validFrom', 'validUntil',
+            'coverageLimit', 'copay', 'status', 'pendingDocs', 'reviewerNotes', 'updatedBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /bills/{billId} {
+      allow get: if isValidId(billId) && hasRole(['Administrator', 'Billing Staff', 'Receptionist', 'Insurance Staff']);
+      allow list: if hasRole(['Administrator', 'Billing Staff', 'Receptionist', 'Insurance Staff']);
+      allow create: if isValidId(billId)
+        && hasRole(['Administrator', 'Billing Staff'])
+        && isValidBill(incoming())
+        && incoming().id == billId
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(billId)
+        && isValidBill(incoming())
+        && incoming().id == existing().id
+        && incoming().invoiceNumber == existing().invoiceNumber
+        && (
+          isAdmin() ||
+          (hasRole(['Billing Staff']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'serviceName', 'department', 'amount', 'insuranceCovered', 'paidAmount', 'balance', 'dueDate', 'status', 'updatedBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(billId) && isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && hasRole(['Administrator', 'Billing Staff']);
+      allow list: if hasRole(['Administrator', 'Billing Staff']);
+      allow create: if isValidId(paymentId)
+        && hasRole(['Administrator', 'Billing Staff'])
+        && isValidPayment(incoming())
+        && incoming().id == paymentId
+        && incoming().recordedBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(documentId)
+        && isActiveStaff()
+        && isValidDocument(incoming())
+        && incoming().id == documentId
+        && incoming().uploadedBy == request.auth.uid;
+      allow update: if isValidId(documentId)
+        && isValidDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().uploadedBy == existing().uploadedBy
+        && (
+          isAdmin() ||
+          (hasRole(['Receptionist', 'Insurance Staff', 'Billing Staff']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'category', 'status', 'aiSummary', 'aiExtractedFields', 'aiConfidence', 'reviewedBy'
+          ]))
+        );
+      allow delete: if isValidId(documentId) && isAdmin();
+    }
+
+    match /workflows/{workflowId} {
+      allow get: if isValidId(workflowId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(workflowId) && isAdmin() && isValidWorkflow(incoming());
+      allow update: if isValidId(workflowId)
+        && isValidWorkflow(incoming())
+        && incoming().id == existing().id
+        && (
+          isAdmin() ||
+          (hasRole(['Receptionist', 'Billing Staff', 'Insurance Staff']) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastStatus', 'lastRunAt', 'successCount', 'failureCount', 'updatedBy'
+          ]))
+        );
+      allow delete: if isValidId(workflowId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(notificationId) && isActiveStaff() && isValidNotification(incoming());
+      allow update: if isValidId(notificationId)
+        && isActiveStaff()
+        && isValidNotification(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /approvalRequests/{requestId} {
+      allow get: if isValidId(requestId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(requestId)
+        && isActiveStaff()
+        && isValidApproval(incoming())
+        && incoming().id == requestId
+        && incoming().status == 'Pending';
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidApproval(incoming())
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedAt', 'decisionNote']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isActiveStaff()
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /aiConversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow create: if isValidId(conversationId)
+        && isVerified()
+        && isValidConversation(incoming())
+        && incoming().userId == request.auth.uid;
+      allow update: if isValidId(conversationId)
+        && isVerified()
+        && isValidConversation(incoming())
+        && incoming().userId == existing().userId
+        && (isAdmin() || existing().userId == request.auth.uid)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'messageCount', 'toolsUsed', 'updatedAt']);
+      allow delete: if isValidId(conversationId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSetting(incoming());
+      allow delete: if false;
+    }
+  }
+}
