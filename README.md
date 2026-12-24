@@ -4,8 +4,7 @@
 
 This contains everything you need to run your app locally.
 
-View your app in AI Studio: https://ai.studio/apps/68890e07-0b98-40f0-bd69-8e29bc23b1c5
-
+View your app in AI Studio: 
 ## Run Locally
 
 **Prerequisites:**  Node.js
@@ -13,6 +12,6 @@ View your app in AI Studio: https://ai.studio/apps/68890e07-0b98-40f0-bd69-8e29b
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2.
 3. Run the app:
    `npm run dev`
